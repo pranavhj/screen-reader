@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#FF121212"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <!-- App Title -->
+        <TextView
+            android:id="@+id/tv_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Screen Reader"
+            android:textSize="28sp"
+            android:textColor="#FFFFFFFF"
+            android:textStyle="bold"
+            android:layout_marginTop="48dp" />
+
+        <TextView
+            android:id="@+id/tv_subtitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Hands-free screen reading"
+            android:textSize="16sp"
+            android:textColor="#AAFFFFFF"
+            android:layout_marginTop="4dp" />
+
+        <!-- Status Card -->
+        <LinearLayout
+            android:id="@+id/card_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/card_background"
+            android:padding="20dp"
+            android:layout_marginTop="32dp">
+
+            <TextView
+                android:id="@+id/tv_status"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Tap START to show the floating read button.\nIt works over any app — slides, PDFs, web pages."
+                android:textSize="15sp"
+                android:textColor="#DDFFFFFF"
+                android:lineSpacingExtra="4dp" />
+        </LinearLayout>
+
+        <!-- How it works -->
+        <LinearLayout
+            android:id="@+id/card_help"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/card_background"
+            android:padding="20dp"
+            android:layout_marginTop="16dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Two modes"
+                android:textSize="16sp"
+                android:textColor="#FFFFFFFF"
+                android:textStyle="bold"
+                android:layout_marginBottom="8dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="MANUAL — Tap the floating button to read\nwhat's currently on screen.\n\nAUTO — Watches your screen continuously.\nWhen the content changes (e.g. next slide),\nit reads the new content automatically.\n\nSwitch modes: long-press the floating button,\nor use the toggle button below."
+                android:textSize="14sp"
+                android:textColor="#AAFFFFFF"
+                android:lineSpacingExtra="4dp" />
+        </LinearLayout>
+
+        <!-- Buttons -->
+        <LinearLayout
+            android:id="@+id/btn_row_1"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="20dp">
+
+            <Button
+                android:id="@+id/btn_start"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_weight="1"
+                android:text="START"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:backgroundTint="#FF4CAF50"
+                android:textColor="#FFFFFFFF"
+                android:layout_marginEnd="8dp" />
+
+            <Button
+                android:id="@+id/btn_stop"
+                android:layout_width="0dp"
+                android:layout_height="56dp"
+                android:layout_weight="1"
+                android:text="STOP"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:backgroundTint="#FFF44336"
+                android:textColor="#FFFFFFFF"
+                android:enabled="false"
+                android:layout_marginStart="8dp" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btn_toggle_mode"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:text="Switch Mode (Manual ↔ Auto)"
+            android:textSize="14sp"
+            android:backgroundTint="#FF7C4DFF"
+            android:textColor="#FFFFFFFF"
+            android:enabled="false"
+            android:layout_marginTop="12dp" />
+
+    </LinearLayout>
+</ScrollView>

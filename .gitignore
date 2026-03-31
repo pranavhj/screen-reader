@@ -1,0 +1,24 @@
+# Android build artifacts
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/captures
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aar
+*.ap_
+*.aab
+
+# Build outputs
+ScreenReader/app/build/
+ScreenReader/build/
+ScreenReader/.gradle/
+
+# Local config (contains machine-specific SDK path and API keys)
+ScreenReader/local.properties
+ScreenReader/.idea/
+.claude/
