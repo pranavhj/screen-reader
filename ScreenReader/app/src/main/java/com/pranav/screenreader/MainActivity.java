@@ -3,6 +3,7 @@ package com.pranav.screenreader;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
@@ -15,6 +16,7 @@ import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -59,6 +61,14 @@ public class MainActivity extends AppCompatActivity {
                     new ActivityResultContracts.RequestPermission(),
                     granted -> {
                         AppLogger.d(TAG, "Notification permission: granted=%b", granted);
+                        checkRecordAudioAndContinue();
+                    });
+
+    private final ActivityResultLauncher<String> recordAudioLauncher =
+            registerForActivityResult(
+                    new ActivityResultContracts.RequestPermission(),
+                    granted -> {
+                        AppLogger.d(TAG, "RECORD_AUDIO permission: granted=%b", granted);
                         checkOverlayAndStart();
                     });
 
@@ -114,6 +124,18 @@ public class MainActivity extends AppCompatActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             AppLogger.d(TAG, "Android 13+ — requesting POST_NOTIFICATIONS");
             notificationLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS);
+        } else {
+            checkRecordAudioAndContinue();
+        }
+    }
+
+    private void checkRecordAudioAndContinue() {
+        boolean hasAudio = ContextCompat.checkSelfPermission(this,
+                android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        AppLogger.d(TAG, "RECORD_AUDIO granted=%b", hasAudio);
+        if (!hasAudio) {
+            AppLogger.i(TAG, "Requesting RECORD_AUDIO for speech-to-text button");
+            recordAudioLauncher.launch(android.Manifest.permission.RECORD_AUDIO);
         } else {
             checkOverlayAndStart();
         }

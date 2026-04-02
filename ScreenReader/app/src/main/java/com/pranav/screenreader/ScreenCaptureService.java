@@ -50,7 +50,14 @@ import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Locale;
+
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 
 /**
  * Foreground service that:
@@ -93,6 +100,13 @@ public class ScreenCaptureService extends Service implements TextToSpeech.OnInit
     private View floatingView;
     private ImageView btnRead;
     private TextView tvModeLabel;
+    private View micFloatingView;
+    private ImageView btnMic;
+
+    // ── Speech recognition ──────────────────────────────────────
+
+    private SpeechRecognizer speechRecognizer;
+    private boolean isRecording = false;
 
     // ── Screen capture ──────────────────────────────────────────
 
@@ -192,7 +206,8 @@ public class ScreenCaptureService extends Service implements TextToSpeech.OnInit
             createNotificationChannel();
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(NOTIFICATION_ID, buildNotification(),
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                                | ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             } else {
                 startForeground(NOTIFICATION_ID, buildNotification());
             }
@@ -438,6 +453,8 @@ public class ScreenCaptureService extends Service implements TextToSpeech.OnInit
         windowManager.addView(floatingView, params);
         updateOverlayUI();
         AppLogger.i(TAG, "Floating overlay added to WindowManager");
+
+        showMicButton();
     }
 
     private void updateOverlayUI() {
@@ -452,6 +469,171 @@ public class ScreenCaptureService extends Service implements TextToSpeech.OnInit
                 tvModeLabel.setText("TAP");
                 tvModeLabel.setVisibility(View.VISIBLE);
                 tvModeLabel.setBackgroundColor(0xCC448AFF);
+            }
+        });
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private void showMicButton() {
+        AppLogger.d(TAG, "Inflating mic button overlay");
+        LayoutInflater inflater = LayoutInflater.from(this);
+        micFloatingView = inflater.inflate(R.layout.floating_mic_button, null);
+        btnMic = micFloatingView.findViewById(R.id.btn_mic);
+
+        int offsetPx = (int) (72 * getResources().getDisplayMetrics().density);
+
+        WindowManager.LayoutParams params = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT);
+        params.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
+        params.x = 16;
+        params.y = offsetPx;
+
+        final float[] touchX = {0}, touchY = {0};
+        final int[] origX = {0}, origY = {0};
+        final long[] downTime = {0};
+        final float DRAG_THRESHOLD = 10f;
+        final boolean[] didDrag = {false};
+
+        micFloatingView.setOnTouchListener((v, event) -> {
+            switch (event.getAction()) {
+                case MotionEvent.ACTION_DOWN:
+                    touchX[0] = event.getRawX();
+                    touchY[0] = event.getRawY();
+                    origX[0] = params.x;
+                    origY[0] = params.y;
+                    downTime[0] = System.currentTimeMillis();
+                    didDrag[0] = false;
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    float dx = touchX[0] - event.getRawX();
+                    float dy = event.getRawY() - touchY[0];
+                    if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) {
+                        didDrag[0] = true;
+                    }
+                    params.x = origX[0] + (int) dx;
+                    params.y = origY[0] + (int) dy;
+                    windowManager.updateViewLayout(micFloatingView, params);
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (!didDrag[0]) {
+                        if (isRecording) {
+                            stopSpeechRecognition();
+                        } else {
+                            startSpeechRecognition();
+                        }
+                    }
+                    return true;
+            }
+            return false;
+        });
+
+        windowManager.addView(micFloatingView, params);
+        AppLogger.i(TAG, "Mic floating button added to WindowManager at y+%dpx", offsetPx);
+    }
+
+    private void startSpeechRecognition() {
+        if (isRecording) return;
+        AppLogger.i(TAG, "Starting speech recognition");
+
+        // Stop TTS if speaking — prevents TTS audio from feeding into the mic
+        if (isSpeaking) {
+            AppLogger.d(TAG, "Stopping TTS before mic recording starts");
+            tts.stop();
+            isSpeaking = false;
+            isProcessing = false;
+            updateButtonState(false);
+        }
+
+        if (speechRecognizer == null) {
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(android.os.Bundle params) {
+                    AppLogger.d(TAG, "SpeechRecognizer: ready for speech");
+                }
+                @Override public void onBeginningOfSpeech() {
+                    AppLogger.d(TAG, "SpeechRecognizer: speech started");
+                }
+                @Override public void onRmsChanged(float rmsdB) {}
+                @Override public void onBufferReceived(byte[] buffer) {}
+                @Override public void onEndOfSpeech() {
+                    AppLogger.d(TAG, "SpeechRecognizer: end of speech");
+                }
+                @Override public void onError(int error) {
+                    AppLogger.e(TAG, "SpeechRecognizer error code: %d", error);
+                    mainHandler.post(() -> {
+                        isRecording = false;
+                        updateMicButtonState(false);
+                        Toast.makeText(ScreenCaptureService.this,
+                                "Speech recognition error (" + error + ")", Toast.LENGTH_SHORT).show();
+                    });
+                }
+                @Override public void onResults(android.os.Bundle results) {
+                    ArrayList<String> matches =
+                            results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (matches != null && !matches.isEmpty()) {
+                        String text = matches.get(0);
+                        AppLogger.i(TAG, "SpeechRecognizer result: %s", text);
+                        mainHandler.post(() -> {
+                            isRecording = false;
+                            updateMicButtonState(false);
+                            copyToClipboard(text);
+                        });
+                    } else {
+                        AppLogger.w(TAG, "SpeechRecognizer: no matches");
+                        mainHandler.post(() -> {
+                            isRecording = false;
+                            updateMicButtonState(false);
+                        });
+                    }
+                }
+                @Override public void onPartialResults(android.os.Bundle partialResults) {}
+                @Override public void onEvent(int eventType, android.os.Bundle params) {}
+            });
+        }
+
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+
+        isRecording = true;
+        updateMicButtonState(true);
+        speechRecognizer.startListening(intent);
+        AppLogger.i(TAG, "SpeechRecognizer listening...");
+    }
+
+    private void stopSpeechRecognition() {
+        AppLogger.d(TAG, "Stopping speech recognition manually");
+        if (speechRecognizer != null) {
+            speechRecognizer.stopListening();
+        }
+        isRecording = false;
+        updateMicButtonState(false);
+    }
+
+    private void copyToClipboard(String text) {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(ClipData.newPlainText("speech", text));
+        Toast.makeText(this, "Copied: " + text, Toast.LENGTH_SHORT).show();
+        AppLogger.i(TAG, "Copied to clipboard: %s", text);
+    }
+
+    private void updateMicButtonState(boolean recording) {
+        mainHandler.post(() -> {
+            if (btnMic == null) return;
+            if (recording) {
+                btnMic.setBackground(getResources().getDrawable(
+                        R.drawable.fab_mic_recording_background, null));
+                btnMic.setAlpha(0.85f);
+            } else {
+                btnMic.setBackground(getResources().getDrawable(
+                        R.drawable.fab_mic_background, null));
+                btnMic.setAlpha(1.0f);
             }
         });
     }
@@ -524,9 +706,9 @@ public class ScreenCaptureService extends Service implements TextToSpeech.OnInit
         autoScanCount++;
         AppLogger.v(TAG, "── Auto-scan tick #%d ──", autoScanCount);
 
-        if (isProcessing || isSpeaking) {
-            AppLogger.d(TAG, "Skipping scan — busy (isProcessing=%b, isSpeaking=%b)",
-                    isProcessing, isSpeaking);
+        if (isProcessing || isSpeaking || isRecording) {
+            AppLogger.d(TAG, "Skipping scan — busy (isProcessing=%b, isSpeaking=%b, isRecording=%b)",
+                    isProcessing, isSpeaking, isRecording);
             scheduleNextAutoScan();
             return;
         }
@@ -964,6 +1146,23 @@ public class ScreenCaptureService extends Service implements TextToSpeech.OnInit
             floatingView = null;
             btnRead = null;
             tvModeLabel = null;
+        }
+
+        if (micFloatingView != null) {
+            try {
+                windowManager.removeView(micFloatingView);
+                AppLogger.d(TAG, "Mic floating view removed");
+            } catch (Exception e) {
+                AppLogger.w(TAG, "Error removing mic floating view: %s", e.getMessage());
+            }
+            micFloatingView = null;
+            btnMic = null;
+        }
+
+        if (speechRecognizer != null) {
+            speechRecognizer.destroy();
+            speechRecognizer = null;
+            AppLogger.d(TAG, "SpeechRecognizer destroyed");
         }
 
         if (virtualDisplay != null) {
